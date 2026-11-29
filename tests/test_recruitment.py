@@ -44,4 +44,28 @@ class RecruitmentTests(unittest.TestCase):
   with connect(self.db) as c:
    add_candidate(c,'New Candidate','new@example.test',['Python'],1,True)
    with self.assertRaises(sqlite3.IntegrityError): add_candidate(c,'Another','NEW@example.test',['SQL'],1,True)
+ def test_schema_rejects_negative_vacancy_experience(self):
+  with connect(self.db) as c:
+   with self.assertRaises(sqlite3.IntegrityError):
+    c.execute("INSERT INTO vacancies(title,client,required_skills,min_experience) VALUES('Bad','Client','[]',-1)")
+ def test_schema_rejects_score_above_100(self):
+  with connect(self.db) as c:
+   with self.assertRaises(sqlite3.IntegrityError):
+    c.execute("INSERT INTO applications(vacancy_id,candidate_id,score) VALUES(1,1,101)")
+ def test_initialize_adds_guards_to_existing_database(self):
+  legacy=Path(self.tmp.name)/"legacy.db"
+  c=sqlite3.connect(legacy)
+  try:
+   c.executescript("""
+    CREATE TABLE vacancies (id INTEGER PRIMARY KEY, title TEXT NOT NULL, client TEXT NOT NULL, required_skills TEXT NOT NULL, min_experience INTEGER NOT NULL DEFAULT 0, status TEXT NOT NULL DEFAULT 'OPEN', created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
+    CREATE TABLE candidates (id INTEGER PRIMARY KEY, full_name TEXT NOT NULL, email TEXT NOT NULL UNIQUE, skills TEXT NOT NULL, experience_years INTEGER NOT NULL, consent INTEGER NOT NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
+    CREATE TABLE applications (id INTEGER PRIMARY KEY, vacancy_id INTEGER NOT NULL REFERENCES vacancies(id), candidate_id INTEGER NOT NULL REFERENCES candidates(id), stage TEXT NOT NULL DEFAULT 'NEW', score REAL NOT NULL DEFAULT 0, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, UNIQUE(vacancy_id,candidate_id));
+    INSERT INTO vacancies(title,client,required_skills) VALUES('Dev','Client','[]');
+    INSERT INTO candidates(full_name,email,skills,experience_years,consent) VALUES('Test','t@x','[]',0,1);
+   """)
+  finally: c.close()
+  initialize(legacy)
+  with connect(legacy) as c:
+   with self.assertRaises(sqlite3.IntegrityError): c.execute("UPDATE vacancies SET min_experience=-1 WHERE id=1")
+   with self.assertRaises(sqlite3.IntegrityError): c.execute("INSERT INTO applications(vacancy_id,candidate_id,score) VALUES(1,1,101)")
 if __name__=='__main__': unittest.main()

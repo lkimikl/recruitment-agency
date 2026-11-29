@@ -10,7 +10,7 @@ SCHEMA = """
 PRAGMA foreign_keys = ON;
 CREATE TABLE IF NOT EXISTS vacancies (
  id INTEGER PRIMARY KEY, title TEXT NOT NULL, client TEXT NOT NULL,
- required_skills TEXT NOT NULL, min_experience INTEGER NOT NULL DEFAULT 0,
+ required_skills TEXT NOT NULL, min_experience INTEGER NOT NULL DEFAULT 0 CHECK(min_experience >= 0),
  status TEXT NOT NULL CHECK(status IN ('OPEN','CLOSED')) DEFAULT 'OPEN',
  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
 CREATE TABLE IF NOT EXISTS candidates (
@@ -21,8 +21,22 @@ CREATE TABLE IF NOT EXISTS applications (
  id INTEGER PRIMARY KEY, vacancy_id INTEGER NOT NULL REFERENCES vacancies(id),
  candidate_id INTEGER NOT NULL REFERENCES candidates(id),
  stage TEXT NOT NULL CHECK(stage IN ('NEW','SCREENING','INTERVIEW','OFFER','HIRED','REJECTED')) DEFAULT 'NEW',
- score REAL NOT NULL DEFAULT 0, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ score REAL NOT NULL DEFAULT 0 CHECK(score BETWEEN 0 AND 100), updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
  UNIQUE(vacancy_id,candidate_id));
+-- CHECK constraints protect newly created databases; these triggers also
+-- enforce the same rules in databases created before the constraints existed.
+CREATE TRIGGER IF NOT EXISTS vacancies_min_experience_insert
+BEFORE INSERT ON vacancies WHEN NEW.min_experience < 0
+BEGIN SELECT RAISE(ABORT, 'min_experience must be non-negative'); END;
+CREATE TRIGGER IF NOT EXISTS vacancies_min_experience_update
+BEFORE UPDATE OF min_experience ON vacancies WHEN NEW.min_experience < 0
+BEGIN SELECT RAISE(ABORT, 'min_experience must be non-negative'); END;
+CREATE TRIGGER IF NOT EXISTS applications_score_insert
+BEFORE INSERT ON applications WHEN NEW.score < 0 OR NEW.score > 100
+BEGIN SELECT RAISE(ABORT, 'score must be between 0 and 100'); END;
+CREATE TRIGGER IF NOT EXISTS applications_score_update
+BEFORE UPDATE OF score ON applications WHEN NEW.score < 0 OR NEW.score > 100
+BEGIN SELECT RAISE(ABORT, 'score must be between 0 and 100'); END;
 """
 ALLOWED = {"NEW":"SCREENING,REJECTED", "SCREENING":"INTERVIEW,REJECTED", "INTERVIEW":"OFFER,REJECTED", "OFFER":"HIRED,REJECTED", "HIRED":"", "REJECTED":""}
 @contextmanager
